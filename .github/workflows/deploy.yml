@@ -1,5 +1,4 @@
-@'
-name: Build and Deploy to Kubernetes
+﻿name: Build and Deploy to Kubernetes
 
 on:
   push:
@@ -45,6 +44,7 @@ jobs:
   deploy:
     name: Apply manifests and verify rollout
     needs: build-and-push
+    if: ${{ vars.DEPLOY_ENABLED == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -77,4 +77,3 @@ jobs:
           kubectl set image deployment/shop-site shop-site=cyrildocker2k/shop-site:${{ github.sha }} -n sites
           kubectl rollout status deployment/bank-site -n sites --timeout=120s
           kubectl rollout status deployment/shop-site -n sites --timeout=120s
-'@ | Set-Content .github\workflows\deploy.yml -Encoding UTF8
