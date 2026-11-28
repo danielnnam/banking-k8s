@@ -1,4 +1,3 @@
-@'
 # Kubernetes Deployment — Bank & E-Commerce Landing Pages
 
 Two responsive landing pages (**NnamBank** and **NaijaMart**) deployed to
