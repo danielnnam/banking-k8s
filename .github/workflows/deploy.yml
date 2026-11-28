@@ -1,0 +1,80 @@
+@'
+name: Build and Deploy to Kubernetes
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bank-site/**"
+      - "shop-site/**"
+      - "k8s/**"
+      - ".github/workflows/deploy.yml"
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    name: Build and push images to Docker Hub
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push bank-site
+        uses: docker/build-push-action@v5
+        with:
+          context: ./bank-site
+          push: true
+          tags: |
+            cyrildocker2k/bank-site:latest
+            cyrildocker2k/bank-site:${{ github.sha }}
+
+      - name: Build and push shop-site
+        uses: docker/build-push-action@v5
+        with:
+          context: ./shop-site
+          push: true
+          tags: |
+            cyrildocker2k/shop-site:latest
+            cyrildocker2k/shop-site:${{ github.sha }}
+
+  deploy:
+    name: Apply manifests and verify rollout
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure kubeconfig
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBE_CONFIG }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Apply Kubernetes manifests
+        run: |
+          kubectl apply -f k8s/namespace.yaml
+          kubectl apply -f k8s/configmap.yaml
+          kubectl apply -f k8s/secret.yaml
+          kubectl apply -f k8s/bank-pvc.yaml
+          kubectl apply -f k8s/shop-pvc.yaml
+          kubectl apply -f k8s/bank-deployment.yaml
+          kubectl apply -f k8s/shop-deployment.yaml
+          kubectl apply -f k8s/ingress.yaml
+          kubectl apply -f k8s/bank-hpa.yaml
+          kubectl apply -f k8s/shop-hpa.yaml
+
+      - name: Roll out new image tags and verify
+        run: |
+          kubectl set image deployment/bank-site bank-site=cyrildocker2k/bank-site:${{ github.sha }} -n sites
+          kubectl set image deployment/shop-site shop-site=cyrildocker2k/shop-site:${{ github.sha }} -n sites
+          kubectl rollout status deployment/bank-site -n sites --timeout=120s
+          kubectl rollout status deployment/shop-site -n sites --timeout=120s
+'@ | Set-Content .github\workflows\deploy.yml -Encoding UTF8

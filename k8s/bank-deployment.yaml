@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bank-site
+  namespace: sites
+  labels:
+    app: bank-site
+spec:
+  replicas: 2
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: bank-site
+  template:
+    metadata:
+      labels:
+        app: bank-site
+    spec:
+      containers:
+        - name: bank-site
+          image: cyrildocker2k/bank-site:1.0
+          ports:
+            - containerPort: 80
+          envFrom:
+            - configMapRef:
+                name: site-config
+          env:
+            - name: API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: site-secret
+                  key: API_KEY
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "128Mi"
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          volumeMounts:
+            - name: cache
+              mountPath: /var/cache/nginx
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: bank-cache-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bank-site
+  namespace: sites
+spec:
+  selector:
+    app: bank-site
+  ports:
+    - port: 80
+      targetPort: 80
